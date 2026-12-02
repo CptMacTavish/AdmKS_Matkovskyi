@@ -1,0 +1,31 @@
+<!--
+  ============================================================================
+  Файл: AdmKS.App.csproj
+  Призначення: ФАЙЛ ПРОЄКТУ — «паспорт» програми для компілятора.
+
+    • тип програми: віконний застосунок Windows Forms (WinExe);
+    • платформа: .NET 8 для Windows;
+    • ім'я готового файлу: AdmKS_matkovskyi.exe;
+    • назва продукту, автор, версія (видно у властивостях exe).
+  Компілятор (dotnet build / publish) читає цей файл, щоб знати, як зібрати
+  програму. Список .cs-файлів тут не потрібен — беруться всі файли з папки.
+  ============================================================================
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AdmKS</RootNamespace>
+    <AssemblyName>AdmKS_matkovskyi</AssemblyName>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+
+    <Product>АКС_Матковський</Product>
+    <Authors>Матковський Станіслав (КСм-11)</Authors>
+    <Version>3.0.0</Version>
+  </PropertyGroup>
+
+</Project>
