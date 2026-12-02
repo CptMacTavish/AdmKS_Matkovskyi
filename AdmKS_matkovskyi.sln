@@ -1,0 +1,25 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+# ============================================================================
+# Файл: AdmKS_matkovskyi.sln
+# Призначення: ФАЙЛ РІШЕННЯ — відкриває проєкт у Visual Studio / Rider
+# (подвійний клік). Містить посилання на проєкт src\AdmKS.App\AdmKS.App.csproj
+# і конфігурації збірки Debug (налагодження) та Release (фінальна версія).
+# ============================================================================
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AdmKS.App", "src\AdmKS.App\AdmKS.App.csproj", "{6F1D2C3B-8A4E-4B7C-9E21-3D5A7B9C1E40}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6F1D2C3B-8A4E-4B7C-9E21-3D5A7B9C1E40}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6F1D2C3B-8A4E-4B7C-9E21-3D5A7B9C1E40}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6F1D2C3B-8A4E-4B7C-9E21-3D5A7B9C1E40}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6F1D2C3B-8A4E-4B7C-9E21-3D5A7B9C1E40}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
