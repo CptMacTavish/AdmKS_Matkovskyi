@@ -33,19 +33,28 @@ public enum DiscretionaryRight
 }
 
 /// <summary>
-/// Обмеження за часом: право діє лише у вказані дні тижня і в проміжку [From; To).
-/// Якщо From &gt; To, проміжок переходить через північ (наприклад, 22:00–06:00).
+/// Обмеження за часом: право діє лише у вказані дні тижня і (необов'язково)
+/// у проміжку годин [From; To). Якщо години не задано — право діє цілу добу
+/// у дозволені дні. Якщо From &gt; To, проміжок переходить через північ (22:00–06:00).
 /// </summary>
 public sealed class TimeRestriction
 {
     /// <summary>Дні тижня, коли право діє. Порожній список — щодня.</summary>
     public List<DayOfWeek> Days { get; set; } = [];
 
-    /// <summary>Початок дозволеного проміжку (включно).</summary>
-    public TimeSpan From { get; set; }
+    /// <summary>Початок дозволеного проміжку (включно). null — години не обмежено.</summary>
+    public TimeSpan? From { get; set; }
 
-    /// <summary>Кінець дозволеного проміжку (не включно).</summary>
-    public TimeSpan To { get; set; }
+    /// <summary>Кінець дозволеного проміжку (не включно). null — години не обмежено.</summary>
+    public TimeSpan? To { get; set; }
+
+    /// <summary>Чи задано обмеження за годинами (інакше — лише за днями тижня).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasHours => From is not null && To is not null;
+
+    /// <summary>Чи взагалі щось обмежено (дні не «щодня» або задано години).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEffective => HasHours || (Days.Count > 0 && Days.Distinct().Count() < 7);
 
     /// <summary>Чи дозволено доступ у момент <paramref name="moment"/>.</summary>
     public bool IsAllowedAt(DateTime moment)
@@ -53,14 +62,20 @@ public sealed class TimeRestriction
         if (Days.Count > 0 && !Days.Contains(moment.DayOfWeek))
             return false;
 
+        if (!HasHours)
+            return true;   // години не обмежено — уся доба дозволеного дня
+
         var time = moment.TimeOfDay;
-        return From <= To
-            ? time >= From && time < To
-            : time >= From || time < To;   // проміжок через північ
+        TimeSpan from = From!.Value, to = To!.Value;
+        return from <= to
+            ? time >= from && time < to
+            : time >= from || time < to;   // проміжок через північ
     }
 
-    /// <summary>Текст для таблиць: «Пн–Пт 08:00–18:00», «щодня 10:00–16:00».</summary>
-    public override string ToString() => $"{DaysText(Days)} {From:hh\\:mm}–{To:hh\\:mm}";
+    /// <summary>Текст для таблиць: «Пн–Пт 08:00–18:00», «щодня 10:00–16:00», «Сб, Нд (цілу добу)».</summary>
+    public override string ToString() => HasHours
+        ? $"{DaysText(Days)} {From!.Value:hh\\:mm}–{To!.Value:hh\\:mm}"
+        : $"{DaysText(Days)} (цілу добу)";
 
     /// <summary>Робочі дні (Пн–Пт).</summary>
     public static readonly DayOfWeek[] WorkDays =

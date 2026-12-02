@@ -20,17 +20,17 @@
 * **Перевірка правил** для дискреційної моделі: цілісність матриці, реальні спроби доступу, спроби в різні
   моменти часу (всередині / до / після проміжку, у заборонений день), захист матриці від змін не власником.
 
-### Спроєктована матриця доступу (файл `DiscretionaryScheme.cs`)
+### Спроєктована матриця доступу (файл `Schemes/DiscretionaryScheme.cs`)
 
 | Суб'єкт \ об'єкт | Document_1 | Document_2 | Sample_Program | Image.png | Document_3 |
 |---|---|---|---|---|---|
 | Matkovskyi_1 (адмін) | r, w | r, w | e | r, w | r, w |
 | Matkovskyi_2 | r, w | r, w (Т1) | e | r, w | r (Т1) |
-| Matkovskyi_3 | r | r, w | e (Т1) | r | – |
+| Matkovskyi_3 | r | r, w | e (Т1) | r (Т4) | – |
 | Matkovskyi_4 | r, w | – | e | r, w (Т2) | r |
 | Matkovskyi_5 | r, w (Т3) | r | – | r (Т1) | – |
 
-Т1 — Пн–Пт 08:00–18:00, Т2 — щодня 10:00–16:00, Т3 — щодня 08:00–22:00. Власник `Image.png` — Matkovskyi_2,
+Т1 — Пн–Пт 08:00–18:00, Т2 — щодня 10:00–16:00, Т3 — щодня 08:00–22:00, Т4 — Пн, Ср, Пт цілу добу (години необов'язкові). Власник `Image.png` — Matkovskyi_2,
 решти — Matkovskyi_1. Застосувати: «Адміністрування → Технологія розмежування доступу…» → «Дискреційне» →
 «Адміністрування → Дискреційне розмежування доступу…» → «Застосувати спроєктовану матрицю».
 
@@ -49,7 +49,7 @@
   виконати кожну операцію над кожним ресурсом + перевірка цілісності й захисту міток.
 * **Журнал звернень** `Database\access_log.txt`.
 
-### Спроєктована схема (файл `MandatoryScheme.cs`)
+### Спроєктована схема (файл `Schemes/MandatoryScheme.cs`)
 
 | Користувач | Рівень доступу | | Ресурс | Мітка |
 |---|---|---|---|---|
@@ -80,15 +80,30 @@ AdmKS_matkovskyi/
 │   ├── Program.cs                 точка входу
 │   ├── AppInfo.cs                 дані про програму й автора
 │   ├── AppPaths.cs                шляхи до баз, журналу, каталогу Data
-│   ├── MandatoryScheme.cs         спроєктована схема міток        [Лаб. №2]
-│   ├── Models/                    User, PasswordPolicy,
-│   │                              SecurityLevel, Resource, AccessModelKind   [Лаб. №2]
-│   ├── Security/                  паролі + MandatoryAccessPolicy (правила)   [Лаб. №2]
-│   ├── Storage/                   users.json + resources.json (IResourceRepository, JsonResourceRepository) [Лаб. №2]
-│   ├── Services/                  UserService + AccessControlService (монітор звернень),
-│   │                              AccessVerifier (перевірка), AccessAuditLog (журнал)  [Лаб. №2]
-│   └── UI/                        вікна; нові: ResourcesForm, TextEditorForm, ImageEditorForm,
-│                                  MandatoryAdminForm, AccessMatrixForm   [Лаб. №2]
+│   ├── Models/                    опис даних: User, PasswordPolicy, SecurityLevel, Resource,
+│   │                              AccessModelKind [Л2], AccessControlTechnology, DiscretionaryAccess [Л3]
+│   ├── Schemes/                   спроєктовані схеми: MandatoryScheme [Л2], DiscretionaryScheme [Л3]
+│   ├── Security/
+│   │   ├── Passwords/             хешування, перевірка складності, комбінації паролів [Л1]
+│   │   └── Access/                AccessDecision (спільні результати рішень),
+│   │                              MandatoryAccessPolicy [Л2], DiscretionaryAccessPolicy [Л3]
+│   ├── Storage/                   users.json + resources.json (репозиторії)
+│   ├── Services/
+│   │   ├── OperationResult.cs     результат операції «вдалося / ні + текст»
+│   │   ├── Users/                 UserService — вхід, паролі, користувачі [Л1]
+│   │   ├── AccessControl/         монітор звернень: AccessControlService (ядро)
+│   │   │                          + .Mandatory [Л2] + .Discretionary [Л3]; AccessAuditLog (журнал)
+│   │   └── Verification/          AccessVerifier (матриця, перевірка; ядро)
+│   │                              + .Mandatory [Л2] + .Discretionary [Л3]
+│   └── UI/                        вікна
+│       ├── MainForm.cs            головне вікно й меню
+│       ├── Common/                Dialogs — спільні діалоги, кольори, смуга-«гриф»
+│       ├── Auth/                  LoginForm, PasswordForm, CombinationsForm [Л1]
+│       ├── Users/                 AdminForm, UsersForm [Л1]
+│       ├── Resources/             ResourcesForm, TextEditorForm, ImageEditorForm [Л2–Л3]
+│       ├── AccessControl/         AccessTechnologyForm [Л3], AccessMatrixForm [Л2–Л3]
+│       ├── Mandatory/             MandatoryAdminForm [Л2]
+│       └── Discretionary/         DiscretionaryAdminForm, AclEntryDialog [Л3]
 ├── AdmKS_matkovskyi.sln
 └── README.md
 ```
@@ -114,16 +129,16 @@ UI (вікна) ──► AccessControlService (монітор звернень)
 | `Models/SecurityLevel.cs` | 4 рівні секретності та їхні назви. |
 | `Models/Resource.cs` | Ресурс: ім'я файлу, тип (текст / зображення / .exe), мітка; операції доступу; що входить у «повний доступ». |
 | `Models/AccessModelKind.cs` | Ієрархічна / неієрархічна модель. |
-| `Security/MandatoryAccessPolicy.cs` | `Dominates()` і `Decide()` — рішення «дозволено / заборонено» з причиною. |
+| `Security/Access/MandatoryAccessPolicy.cs` | `Dominates()` і `Decide()` — рішення «дозволено / заборонено» з причиною. |
 | `Storage/IResourceRepository.cs`, `Storage/JsonResourceRepository.cs` | Збереження міток ресурсів і виду моделі в `resources.json`. |
-| `Services/AccessControlService.cs` | Монітор звернень: призначення міток (лише адміністратор), реєстрація нових ресурсів, захищені операції `ReadText/WriteText/ReadImage/WriteImage/Execute`. |
-| `Services/AccessVerifier.cs` | Матриця доступу й автоматична перевірка коректності та дієвості правил. |
-| `Services/AccessAuditLog.cs` | Журнал усіх звернень. |
-| `MandatoryScheme.cs` | Спроєктована схема (рівні користувачів і мітки ресурсів). |
-| `UI/ResourcesForm.cs` | «Ресурси → Файли каталогу Data»: права поточного користувача, відкрити / виконати. |
-| `UI/TextEditorForm.cs`, `UI/ImageEditorForm.cs` | Перегляд, редагування, збереження тексту / зображення з «грифом» мітки. |
-| `UI/MandatoryAdminForm.cs` | Призначення рівнів доступу й міток, вибір моделі, додавання ресурсів, застосування схеми. |
-| `UI/AccessMatrixForm.cs` | Матриця доступу, «Запустити перевірку», журнал звернень. |
+| `Services/AccessControl/AccessControlService.cs` (+ `.Mandatory.cs`) | Монітор звернень: призначення міток (лише адміністратор), реєстрація нових ресурсів, захищені операції `ReadText/WriteText/ReadImage/WriteImage/Execute`. |
+| `Services/Verification/AccessVerifier.cs` (+ `.Mandatory.cs`) | Матриця доступу й автоматична перевірка коректності та дієвості правил. |
+| `Services/AccessControl/AccessAuditLog.cs` | Журнал усіх звернень. |
+| `Schemes/MandatoryScheme.cs` | Спроєктована схема (рівні користувачів і мітки ресурсів). |
+| `UI/Resources/ResourcesForm.cs` | «Ресурси → Файли каталогу Data»: права поточного користувача, відкрити / виконати. |
+| `UI/Resources/TextEditorForm.cs`, `UI/Resources/ImageEditorForm.cs` | Перегляд, редагування, збереження тексту / зображення з «грифом» мітки. |
+| `UI/Mandatory/MandatoryAdminForm.cs` | Призначення рівнів доступу й міток, вибір моделі, додавання ресурсів, застосування схеми. |
+| `UI/AccessControl/AccessMatrixForm.cs` | Матриця доступу, «Запустити перевірку», журнал звернень. |
 
 Змінені файли: `User.cs` (поле `Clearance`), `AppPaths.cs`, `Program.cs`, `MainForm.cs` (меню «Ресурси», нові пункти
 «Адміністрування», рівень доступу в рядку стану), `UsersForm.cs` / `AdminForm.cs` (колонка «Рівень доступу», рівень
@@ -135,18 +150,24 @@ UI (вікна) ──► AccessControlService (монітор звернень)
 |---|---|
 | `Models/AccessControlTechnology.cs` | Технології розмежування: мандатне / дискреційне / рольове. |
 | `Models/DiscretionaryAccess.cs` | Права `r / w / e`, обмеження за часом `TimeRestriction`, комірка матриці `AclEntry`. |
-| `Security/DiscretionaryAccessPolicy.cs` | Рішення за матрицею доступу з урахуванням часу. |
-| `DiscretionaryScheme.cs` | Спроєктована матриця доступу й власники ресурсів. |
-| `Services/AccessControlService.Discretionary.cs` | Надання / відкликання прав, власники, нові ресурси, застосування матриці. |
-| `Services/AccessVerifier.Discretionary.cs` | Перевірки дискреційної моделі (у т. ч. обмежень за часом). |
-| `UI/AccessTechnologyForm.cs` | Вікно вибору технології. |
-| `UI/DiscretionaryAdminForm.cs` | Матриця доступу, списки доступу ресурсів, списки повноважень користувачів. |
-| `UI/AclEntryDialog.cs` | Діалог прав (r / w / e + дні тижня і години). |
+| `Security/Access/DiscretionaryAccessPolicy.cs` | Рішення за матрицею доступу з урахуванням часу. |
+| `Schemes/DiscretionaryScheme.cs` | Спроєктована матриця доступу й власники ресурсів. |
+| `Services/AccessControl/AccessControlService.Discretionary.cs` | Надання / відкликання прав, власники, нові ресурси, застосування матриці. |
+| `Services/Verification/AccessVerifier.Discretionary.cs` | Перевірки дискреційної моделі (у т. ч. обмежень за часом). |
+| `UI/AccessControl/AccessTechnologyForm.cs` | Вікно вибору технології. |
+| `UI/Discretionary/DiscretionaryAdminForm.cs` | Матриця доступу, списки доступу ресурсів, списки повноважень користувачів. |
+| `UI/Discretionary/AclEntryDialog.cs` | Діалог прав (r / w / e + дні тижня і години). |
 
 Змінені файли: `Resource.cs` (власник і список доступу), `IResourceRepository.cs` / `JsonResourceRepository.cs`
 (технологія), `AccessControlService.cs` (вибір технології, рішення за вибраною технологією, мандатні функції лише при
 мандатній технології), `AccessVerifier.cs`, `AccessAuditLog.cs`, `MainForm.cs`, `UsersForm.cs`, `ResourcesForm.cs`,
 `AccessMatrixForm.cs` (стан матриці на будь-який момент часу), `Dialogs.cs`, редактори (смуга з правами).
+
+Реорганізація коду: файли розкладено по підпапках (`Schemes/`, `Security/Passwords|Access/`,
+`Services/Users|AccessControl|Verification/`, `UI/Auth|Users|Resources|AccessControl|Mandatory|Discretionary|Common/`);
+спільні результати рішень (`AccessDecision`, `AccessRights`, `RightsDecision`) винесено в `Security/Access/AccessDecision.cs`;
+мандатні частини монітора і перевірки — в `AccessControlService.Mandatory.cs` і `AccessVerifier.Mandatory.cs`.
+Простори імен (namespaces) не змінювались.
 
 ## Збірка та запуск
 
