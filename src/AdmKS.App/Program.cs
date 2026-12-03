@@ -10,7 +10,8 @@
 //      звернень, створює монітор звернень AccessControlService і реєструє
 //      нові файли каталогу Data (без мітки — доступ до них заборонено,
 //      доки адміністратор не призначить мітку).
-//   5. Відкриває головне вікно (MainForm), яке одразу просить увійти.
+//   5. [Лаб. №4] Відкриває базу ролей (Database\roles.json) для рольового розмежування.
+//   6. Відкриває головне вікно (MainForm), яке одразу просить увійти.
 // Якщо базу відкрити не вдалося — показує помилку і завершує роботу.
 // ============================================================================
 
@@ -50,7 +51,9 @@ internal static class Program
             // розмежування і матриця доступу (власники та списки доступу ресурсів).
             var resourceRepository = new JsonResourceRepository(AppPaths.ResourceDatabaseFile);
             var auditLog = new AccessAuditLog(AppPaths.AccessLogFile);
-            accessService = new AccessControlService(repository, resourceRepository, AppPaths.DataDirectory, auditLog);
+            // [Лаб. №4] Окрема база ролей: ролі, їхні привілеї та призначення ролей користувачам.
+            var roleRepository = new JsonRoleRepository(AppPaths.RoleDatabaseFile);
+            accessService = new AccessControlService(repository, resourceRepository, roleRepository, AppPaths.DataDirectory, auditLog);
 
             // Нові файли в Data реєструються без мітки — «непомічених» відкритих ресурсів немає.
             accessService.SynchronizeWithDataDirectory();

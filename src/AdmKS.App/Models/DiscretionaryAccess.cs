@@ -97,14 +97,29 @@ public sealed class TimeRestriction
         _ => "Нд",
     };
 
-    /// <summary>Скорочений запис днів: «щодня», «Пн–Пт», «Пн, Ср, Пт».</summary>
+    /// <summary>
+    /// Скорочений запис днів: «щодня», «Пн–Пт», «Пн–Сб», «Пн, Ср, Пт».
+    /// Три і більше днів поспіль записуються проміжком.
+    /// </summary>
     public static string DaysText(IReadOnlyCollection<DayOfWeek> days)
     {
         if (days.Count == 0 || days.Distinct().Count() == 7)
             return "щодня";
-        if (days.Distinct().Count() == 5 && WorkDays.All(days.Contains))
-            return "Пн–Пт";
-        return string.Join(", ", WeekOrder.Where(days.Contains).Select(DayShortName));
+
+        var parts = new List<string>();
+        var ordered = WeekOrder.Select(days.Contains).ToArray();
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            if (!ordered[i])
+                continue;
+            int start = i;
+            while (i + 1 < ordered.Length && ordered[i + 1])
+                i++;
+            parts.Add(i - start >= 2
+                ? $"{DayShortName(WeekOrder[start])}–{DayShortName(WeekOrder[i])}"
+                : string.Join(", ", WeekOrder[start..(i + 1)].Select(DayShortName)));
+        }
+        return string.Join(", ", parts);
     }
 
     /// <summary>Момент у вигляді «Ср 02.12 11:00» — для пояснень у журналі.</summary>

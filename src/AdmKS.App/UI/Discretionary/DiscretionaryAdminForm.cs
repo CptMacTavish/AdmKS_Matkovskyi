@@ -194,7 +194,7 @@ public sealed class DiscretionaryAdminForm : Form
     /// <summary>Ресурси, правами на які може керувати поточний користувач (адміністратор — усі).</summary>
     private List<Resource> Resources() =>
         _access.GetManageableResources(_actor)
-            .OrderBy(r => DiscretionaryScheme.Owners.Keys.ToList().IndexOf(r.FileName) is var i and >= 0 ? i : int.MaxValue)
+            .OrderBy(r => SchemeResources.OrderOf(r.FileName))
             .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 

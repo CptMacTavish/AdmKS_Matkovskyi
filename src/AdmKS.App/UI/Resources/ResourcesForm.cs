@@ -110,16 +110,31 @@ public sealed class ResourcesForm : Form
         _access.SynchronizeWithDataDirectory();
 
         var user = _access.GetUsers().FirstOrDefault(u => string.Equals(u.UserName, _userName, StringComparison.OrdinalIgnoreCase));
-        bool discretionary = _access.Technology == AccessControlTechnology.Discretionary;
+        var technology = _access.Technology;
+        bool discretionary = technology == AccessControlTechnology.Discretionary;
+        bool roleBased = technology == AccessControlTechnology.RoleBased;
 
-        // [Лаб. №3] Заголовок і стовпець «Мітка / Власник» залежать від вибраної технології.
-        _headerLabel.Text = discretionary
-            ? $"Користувач: {_userName}     Технологія: дискреційне розмежування доступу     " +
-              $"Зараз: {TimeRestriction.MomentText(_access.Clock())}\n" +
-              "Права беруться з матриці доступу: r — перегляд, w — редагування і збереження, e — виконання (з обмеженнями за часом)."
-            : $"Користувач: {_userName}     Рівень доступу: {user?.Clearance.ToDisplayName()}\n" +
-              $"Модель: {_access.AccessModel.ToDisplayName()} — {_access.AccessModel.RuleText()}";
-        _grid.Columns["Label"]!.HeaderText = discretionary ? "Власник" : "Мітка конфіденційності";
+        // [Лаб. №3–4] Заголовок і стовпець «Мітка / Власник / Ролі» залежать від вибраної технології.
+        _headerLabel.Text = technology switch
+        {
+            AccessControlTechnology.Discretionary =>
+                $"Користувач: {_userName}     Технологія: дискреційне розмежування доступу     " +
+                $"Зараз: {TimeRestriction.MomentText(_access.Clock())}\n" +
+                "Права беруться з матриці доступу: r — перегляд, w — редагування і збереження, e — виконання (з обмеженнями за часом).",
+            AccessControlTechnology.RoleBased =>
+                $"Користувач: {_userName}     Технологія: рольове розмежування доступу     " +
+                $"Зараз: {TimeRestriction.MomentText(_access.Clock())}\n" +
+                $"Ваші ролі: {RolesWithState()}. Права — об'єднання привілеїв ролей, активних зараз.",
+            _ =>
+                $"Користувач: {_userName}     Рівень доступу: {user?.Clearance.ToDisplayName()}\n" +
+                $"Модель: {_access.AccessModel.ToDisplayName()} — {_access.AccessModel.RuleText()}",
+        };
+        _grid.Columns["Label"]!.HeaderText = technology switch
+        {
+            AccessControlTechnology.Discretionary => "Власник",
+            AccessControlTechnology.RoleBased => "Ваші ролі з привілеями",
+            _ => "Мітка конфіденційності",
+        };
 
         _grid.Rows.Clear();
         foreach (var resource in _access.GetResources().OrderBy(r => r.FileName, StringComparer.OrdinalIgnoreCase))
@@ -130,7 +145,9 @@ public sealed class ResourcesForm : Form
             int index = _grid.Rows.Add(
                 resource.FileName,
                 resource.Kind.ToDisplayName(),
-                discretionary ? resource.Owner ?? "— не призначено —" : resource.Label.ToDisplayName(),
+                discretionary ? resource.Owner ?? "— не призначено —"
+                    : roleBased ? RolesFor(resource)
+                    : resource.Label.ToDisplayName(),
                 resource.Kind.FullAccessDescription(),
                 Dialogs.RightsText(decision),
                 exists ? decision.Reason : "Файл відсутній у каталозі Data.");
@@ -138,13 +155,34 @@ public sealed class ResourcesForm : Form
             var row = _grid.Rows[index];
             row.DefaultCellStyle.BackColor = Dialogs.RightsBackColor(decision.Rights);
             row.Cells["Access"].Style.ForeColor = Dialogs.RightsForeColor(decision.Rights);
-            row.Cells["Label"].Style.ForeColor = discretionary ? SystemColors.ControlText : Dialogs.LevelColor(resource.Label);
+            row.Cells["Label"].Style.ForeColor = discretionary || roleBased ? SystemColors.ControlText : Dialogs.LevelColor(resource.Label);
             row.Cells["Label"].Style.Font = new Font(_grid.Font, FontStyle.Bold);
 
             if (string.Equals(resource.FileName, selected, StringComparison.OrdinalIgnoreCase))
                 _grid.CurrentCell = row.Cells[0];
         }
         UpdateButtons();
+    }
+
+    /// <summary>[Лаб. №4] Ролі користувача з позначкою активності: «Оператор (активна), Дизайнер (неактивна)».</summary>
+    private string RolesWithState()
+    {
+        var roles = _access.GetUserRoles(_userName);
+        if (roles.Count == 0)
+            return "не призначено";
+        var now = _access.Clock();
+        return string.Join(", ", roles.Select(r => $"{r.Name} ({(r.IsActiveAt(now) ? "активна" : "неактивна")}, {r.TimeText})"));
+    }
+
+    /// <summary>[Лаб. №4] Ролі користувача, які мають привілеї на ресурс (з урахуванням успадкування).</summary>
+    private string RolesFor(Resource resource)
+    {
+        var names = _access.GetUserRoles(_userName)
+            .Where(r => _access.GetEffectivePermissions(r.Name)
+                .Any(p => string.Equals(p.FileName, resource.FileName, StringComparison.OrdinalIgnoreCase)))
+            .Select(r => r.Name)
+            .ToList();
+        return names.Count == 0 ? "—" : string.Join(", ", names);
     }
 
     /// <summary>Вибір рядка за ім'ям файлу (використовується і для демонстрації).</summary>
@@ -224,9 +262,12 @@ public sealed class ResourcesForm : Form
         MessageBox.Show(this,
             $"Доступ до ресурсу «{resource.FileName}» ЗАБОРОНЕНО.\n\n" +
             $"Користувач: {_userName}\n" +
-            (_access.Technology == AccessControlTechnology.Discretionary
-                ? $"Власник ресурсу: {resource.Owner ?? "— не призначено —"}"   // [Лаб. №3]
-                : $"Мітка ресурсу: {resource.Label.ToDisplayName()}") +
+            (_access.Technology switch
+            {
+                AccessControlTechnology.Discretionary => $"Власник ресурсу: {resource.Owner ?? "— не призначено —"}",   // [Лаб. №3]
+                AccessControlTechnology.RoleBased => $"Ваші ролі: {RolesWithState()}",                                    // [Лаб. №4]
+                _ => $"Мітка ресурсу: {resource.Label.ToDisplayName()}",
+            }) +
             $"\n\nПричина: {ex.Message}",
             "Доступ заборонено", MessageBoxButtons.OK, MessageBoxIcon.Stop);
 }

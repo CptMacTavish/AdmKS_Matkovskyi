@@ -1,13 +1,15 @@
 // ============================================================================
 // Файл: Services/Verification/AccessVerifier.cs
-// Призначення: ПЕРЕВІРКА КОРЕКТНОСТІ ТА ДІЄВОСТІ ПРАВИЛ (Лаб. №2–3) — спільне ядро.
+// Призначення: ПЕРЕВІРКА КОРЕКТНОСТІ ТА ДІЄВОСТІ ПРАВИЛ (Лаб. №2–4) — спільне ядро.
 //
 //   • BuildMatrix()  — матриця доступу «користувачі × ресурси» за вибраною технологією;
 //   • RunAll()       — автоматична перевірка; набір груп залежить від технології:
 //       мандатна    — 1) цілісність міток, 2) дієвість правил, 3) захист міток,
 //                     4) монітор звернень;
 //       дискреційна — 1) цілісність матриці, 2) дієвість правил, 3) обмеження за часом,
-//                     4) захист матриці, 5) монітор звернень.
+//                     4) захист матриці, 5) монітор звернень;
+//       рольова     — 1) цілісність ролей, 2) дієвість правил, 3) обмеження за часом,
+//                     4) захист ролей, 5) монітор звернень.
 //   Спільні групи (у цьому файлі):
 //       • VerifyRuleEffectiveness() — для КОЖНОГО користувача, ресурсу й операції
 //         виконується РЕАЛЬНА спроба через монітор звернень і порівнюється з
@@ -15,7 +17,7 @@
 //       • VerifyReferenceMonitor()  — незареєстрований файл і вихід за межі Data (..\)
 //         блокуються.
 //   Групи мандатної моделі — у AccessVerifier.Mandatory.cs,
-//   дискреційної — у AccessVerifier.Discretionary.cs.
+//   дискреційної — у AccessVerifier.Discretionary.cs, рольової — у AccessVerifier.RoleBased.cs.
 // Перевірка «збереження» записує у файл його ж поточний вміст, тому дані не змінюються;
 // перевірка «виконання» лише перевіряє право, не запускаючи програму.
 // ============================================================================
@@ -68,7 +70,8 @@ public sealed record AccessMatrix(
 
 /// <summary>
 /// Функції перевірки коректності та дієвості правил розмежування доступу
-/// (перевірки мандатної моделі — у AccessVerifier.Mandatory.cs, дискреційної — у AccessVerifier.Discretionary.cs).
+/// (перевірки мандатної моделі — у AccessVerifier.Mandatory.cs, дискреційної — у AccessVerifier.Discretionary.cs,
+/// рольової — у AccessVerifier.RoleBased.cs).
 /// </summary>
 public sealed partial class AccessVerifier
 {
@@ -100,7 +103,7 @@ public sealed partial class AccessVerifier
 
     /// <summary>
     /// Ресурси для таблиць: у мандатній моделі — за міткою (від найнижчої до найвищої),
-    /// у дискреційній — у порядку матриці (Document_1, Document_2, програма, зображення, Document_3).
+    /// у дискреційній і рольовій — у порядку матриці (Schemes/SchemeResources.cs).
     /// </summary>
     private List<Resource> OrderedResources() =>
         _access.Technology == AccessControlTechnology.Mandatory
@@ -109,7 +112,7 @@ public sealed partial class AccessVerifier
                 .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase)
                 .ToList()
             : _access.GetResources()
-                .OrderBy(r => DiscretionaryScheme.Owners.Keys.ToList().IndexOf(r.FileName) is var i and >= 0 ? i : int.MaxValue)
+                .OrderBy(r => SchemeResources.OrderOf(r.FileName))
                 .ThenBy(r => r.FileName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
@@ -118,7 +121,16 @@ public sealed partial class AccessVerifier
     {
         _access.SynchronizeWithDataDirectory();
         var checks = new List<VerificationCheck>();
-        if (_access.Technology == AccessControlTechnology.Discretionary)
+        if (_access.Technology == AccessControlTechnology.RoleBased)
+        {
+            // [Лаб. №4] Рольова модель.
+            checks.AddRange(VerifyRoleIntegrity());
+            checks.AddRange(VerifyRuleEffectiveness());
+            checks.AddRange(VerifyRoleTimeRestrictions());
+            checks.AddRange(VerifyRoleProtection());
+            checks.AddRange(VerifyReferenceMonitor("5. Монітор звернень"));
+        }
+        else if (_access.Technology == AccessControlTechnology.Discretionary)
         {
             // [Лаб. №3] Дискреційна модель.
             checks.AddRange(VerifyAclIntegrity());
@@ -144,7 +156,7 @@ public sealed partial class AccessVerifier
     {
         const string group = "2. Дієвість правил";
         var model = _access.AccessModel;
-        bool discretionary = _access.Technology == AccessControlTechnology.Discretionary;
+        var technology = _access.Technology;
 
         foreach (var user in _access.GetUsers())
         {
@@ -152,20 +164,31 @@ public sealed partial class AccessVerifier
             {
                 foreach (var operation in Enum.GetValues<AccessOperation>())
                 {
-                    // Очікуваний результат — за формулою вибраної технології (дискреційна — на поточний момент).
-                    bool expected = discretionary
-                        ? ExpectedDiscretionary(user, resource, operation, _access.Clock())
-                        : ExpectedAllowed(user, resource, operation, model);
+                    // Очікуваний результат — за формулою вибраної технології
+                    // (дискреційна і рольова — на поточний момент часу).
+                    var now = _access.Clock();
+                    bool expected = technology switch
+                    {
+                        AccessControlTechnology.Discretionary => ExpectedDiscretionary(user, resource, operation, now),
+                        AccessControlTechnology.RoleBased => ExpectedRoleBased(user, resource, operation, now),
+                        _ => ExpectedAllowed(user, resource, operation, model),
+                    };
                     var (actualAllowed, actualText) = TryPerform(user.UserName, resource, operation);
 
                     var status = actualAllowed == expected && !actualText.StartsWith("помилка")
                         ? CheckStatus.Passed
                         : CheckStatus.Failed;
 
-                    yield return new VerificationCheck(group,
-                        discretionary ? user.UserName : $"{user.UserName} ({user.Clearance.ToDisplayName()})",
-                        discretionary ? $"{resource.FileName} ({AclText(resource, user.UserName)})"
-                                      : $"{resource.FileName} ({resource.Label.ToDisplayName()})",
+                    var (subject, obj) = technology switch
+                    {
+                        AccessControlTechnology.Discretionary =>
+                            (user.UserName, $"{resource.FileName} ({AclText(resource, user.UserName)})"),
+                        AccessControlTechnology.RoleBased =>
+                            ($"{user.UserName} ({RolesText(user.UserName)})", $"{resource.FileName} ({RolePermissionsText(resource, user.UserName)})"),
+                        _ => ($"{user.UserName} ({user.Clearance.ToDisplayName()})", $"{resource.FileName} ({resource.Label.ToDisplayName()})"),
+                    };
+
+                    yield return new VerificationCheck(group, subject, obj,
                         operation.ToDisplayName(),
                         expected ? Allowed : Denied,
                         actualText,
@@ -217,10 +240,10 @@ public sealed partial class AccessVerifier
     // ------------------------------------------------------------------------
     public IEnumerable<VerificationCheck> VerifyReferenceMonitor(string group = "4. Монітор звернень")
     {
-        // Для перевірки беремо користувача з найвищим рівнем (у дискреційній моделі — адміністратора):
+        // Для перевірки беремо користувача з найвищим рівнем (у дискреційній і рольовій моделях — адміністратора):
         // навіть йому доступ має бути заборонено.
         var top = _access.GetUsers()
-            .OrderByDescending(u => _access.Technology == AccessControlTechnology.Discretionary
+            .OrderByDescending(u => _access.Technology != AccessControlTechnology.Mandatory
                 ? (u.IsAdmin ? 1 : 0)
                 : u.Clearance.HasValue ? (int)u.Clearance.Value : -1)
             .FirstOrDefault();
@@ -245,7 +268,12 @@ public sealed partial class AccessVerifier
             }
 
             yield return new VerificationCheck(group,
-                _access.Technology == AccessControlTechnology.Discretionary ? top.UserName : $"{top.UserName} ({top.Clearance.ToDisplayName()})", target,
+                _access.Technology switch
+                {
+                    AccessControlTechnology.Discretionary => top.UserName,
+                    AccessControlTechnology.RoleBased => $"{top.UserName} ({RolesText(top.UserName)})",
+                    _ => $"{top.UserName} ({top.Clearance.ToDisplayName()})",
+                }, target,
                 AccessOperation.Read.ToDisplayName(), Denied, denied ? Denied : Allowed,
                 denied ? CheckStatus.Passed : CheckStatus.Failed);
         }

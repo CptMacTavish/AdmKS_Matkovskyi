@@ -13,8 +13,11 @@
 //     доступний лише при мандатній технології, «Дискреційне розмежування» — лише
 //     при дискреційній; «Ресурси → Права доступу до моїх ресурсів» — власник
 //     ресурсу сам надає права на свої файли (дискреційна технологія);
-//   • у центрі та в рядку стану — ім'я користувача, який увійшов,
-//     його роль, технологія розмежування, рівень доступу, тип паролю і час входу.
+//   • [Лаб. №4] «Адміністрування → Рольове розмежування доступу» — ролі, їхні
+//     привілеї та призначення ролей (доступний лише при рольовій технології);
+//   • у центрі та в рядку стану — ім'я користувача, який увійшов, тип облікового
+//     запису, технологія розмежування, рівень доступу / ролі доступу (активні зараз),
+//     тип паролю і час входу.
 // ============================================================================
 
 using AdmKS.Models;
@@ -54,6 +57,7 @@ public sealed class MainForm : Form
     private readonly ToolStripMenuItem _mandatoryItem = new("&Мандатне розмежування доступу…");
     private readonly ToolStripMenuItem _discretionaryItem = new("&Дискреційне розмежування доступу…");
     private readonly ToolStripMenuItem _ownerRightsItem = new("&Права доступу до моїх ресурсів…");
+    private readonly ToolStripMenuItem _roleBasedItem = new("&Рольове розмежування доступу…");   // [Лаб. №4]
 
     public MainForm(UserService userService, AccessControlService accessService)
     {
@@ -112,8 +116,10 @@ public sealed class MainForm : Form
         // [Лаб. №2] / [Лаб. №3] Налаштування правил і перевірка — лише для адміністраторів.
         _mandatoryItem.Click += (_, _) => ShowMandatoryAdmin();
         _discretionaryItem.Click += (_, _) => ShowDiscretionaryAdmin(ownerMode: false);
+        _roleBasedItem.Click += (_, _) => ShowRoleBasedAdmin();
         _adminMenu.DropDownItems.Add(_mandatoryItem);
         _adminMenu.DropDownItems.Add(_discretionaryItem);
+        _adminMenu.DropDownItems.Add(_roleBasedItem);
         _adminMenu.DropDownItems.Add(new ToolStripMenuItem("Матриця доступу та &перевірка правил…", null, (_, _) => ShowAccessMatrix()));
 
         // «Про автора» — окремий пункт верхнього рівня меню.
@@ -174,6 +180,7 @@ public sealed class MainForm : Form
         _mandatoryItem.Enabled = technology == AccessControlTechnology.Mandatory;
         _discretionaryItem.Enabled = technology == AccessControlTechnology.Discretionary;
         _ownerRightsItem.Enabled = technology == AccessControlTechnology.Discretionary;
+        _roleBasedItem.Enabled = technology == AccessControlTechnology.RoleBased;
 
         if (_currentUser is null)
         {
@@ -183,10 +190,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        // Рівень доступу має сенс лише в мандатній моделі.
-        string accessInfo = technology == AccessControlTechnology.Mandatory
-            ? $"Рівень доступу: {_currentUser.Clearance.ToDisplayName()}"
-            : $"Технологія: {technology.ToShortName()} розмежування";
+        // Рівень доступу має сенс лише в мандатній моделі, ролі доступу — лише в рольовій.
+        string accessInfo = technology switch
+        {
+            AccessControlTechnology.Mandatory => $"Рівень доступу: {_currentUser.Clearance.ToDisplayName()}",
+            AccessControlTechnology.RoleBased => $"Рольове розмежування. {RolesInfo()}",
+            _ => $"Технологія: {technology.ToShortName()} розмежування",
+        };
         _welcomeLabel.Text = $"Вітаємо, {_currentUser.UserName}!\nВи успішно пройшли автентифікацію.\n" +
                              $"Роль: {_currentUser.RoleName}\n{accessInfo}";
         _welcomeLabel.ForeColor = SystemColors.ControlText;
@@ -194,7 +204,19 @@ public sealed class MainForm : Form
             $"Користувач: {_currentUser.UserName}   |   Роль: {_currentUser.RoleName}   |   " +
             $"Розмежування: {technology.ToShortName()}   |   " +
             (technology == AccessControlTechnology.Mandatory ? $"Рівень доступу: {_currentUser.Clearance.ToDisplayName()}   |   " : "") +
+            (technology == AccessControlTechnology.RoleBased ? $"{RolesInfo()}   |   " : "") +
             $"Тип паролю: {_currentUser.PasswordPolicy.ToDisplayName()}   |   Вхід: {_loginTime:g}";
+    }
+
+    /// <summary>[Лаб. №4] Ролі доступу користувача і ролі, активні зараз (сеанс).</summary>
+    private string RolesInfo()
+    {
+        var roles = _accessService.GetUserRoles(_currentUser!.UserName);
+        if (roles.Count == 0)
+            return "Ролі доступу: не призначено";
+        var active = _accessService.GetActiveRoles(_currentUser.UserName);
+        return $"Ролі доступу: {string.Join(", ", roles.Select(r => r.Name))} " +
+               $"(активні зараз: {(active.Count == 0 ? "немає" : string.Join(", ", active.Select(r => r.Name)))})";
     }
 
     private void ShowUsers()
@@ -269,6 +291,23 @@ public sealed class MainForm : Form
 
         using var form = new DiscretionaryAdminForm(_accessService, _currentUser);
         form.ShowDialog(this);
+    }
+
+    /// <summary>[Лаб. №4] Ролі, привілеї ролей і призначення ролей користувачам (лише адміністратор).</summary>
+    private void ShowRoleBasedAdmin()
+    {
+        if (!EnsureAdmin())
+            return;
+        if (_accessService.Technology != AccessControlTechnology.RoleBased)
+        {
+            Dialogs.Error(this, "Функція доступна лише при рольовому розмежуванні доступу.");
+            UpdateUiState();
+            return;
+        }
+
+        using var form = new RoleBasedAdminForm(_accessService, _currentUser!);
+        form.ShowDialog(this);
+        UpdateUiState();   // ролі поточного користувача могли змінитися
     }
 
     /// <summary>[Лаб. №2] Матриця доступу, перевірка правил і журнал звернень (лише адміністратор).</summary>

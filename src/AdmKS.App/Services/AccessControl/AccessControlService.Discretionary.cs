@@ -71,12 +71,8 @@ public sealed partial class AccessControlService
         if (rights.HasFlag(DiscretionaryRight.Write) && !rights.HasFlag(DiscretionaryRight.Read))
             return OperationResult.Fail("Право w (редагування) надається лише разом із правом r (перегляд).");
 
-        if (time is not null && time.Days.Distinct().Count() == 7)
-            time.Days.Clear();   // усі дні = щодня
-        if (time is not null && (time.From is null) != (time.To is null))
-            return OperationResult.Fail("Для обмеження за годинами потрібно вказати і початок, і кінець проміжку.");
-        if (time is { IsEffective: false })
-            time = null;         // щодня й без годин = обмеження немає
+        if (NormalizeTime(ref time) is { } timeError)
+            return OperationResult.Fail(timeError);
 
         var entry = resource.FindAclEntry(user.UserName);
         string previous = entry is null ? "немає прав" : Describe(entry);

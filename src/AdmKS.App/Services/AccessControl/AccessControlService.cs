@@ -17,7 +17,9 @@
 //         Execute — захищені операції: спочатку Authorize, і лише потім робота з
 //         файлом. При забороні — AccessDeniedException;
 //   • AccessControlService.Mandatory.cs     — мандатне керування (рівні, мітки, модель);
-//   • AccessControlService.Discretionary.cs — дискреційне керування (власники, списки прав).
+//   • AccessControlService.Discretionary.cs — дискреційне керування (власники, списки прав);
+//   • AccessControlService.RoleBased.cs     — [Лаб. №4] рольове керування (ролі, привілеї,
+//                                             ієрархія ролей, призначення ролей користувачам).
 // Вікна не працюють з файлами Data напряму — лише через ці функції,
 // тому обійти правила через інтерфейс неможливо.
 // ============================================================================
@@ -41,7 +43,7 @@ public sealed class AccessDeniedException : Exception
 
 /// <summary>
 /// Монітор звернень — спільне ядро. Мандатне керування — у AccessControlService.Mandatory.cs,
-/// дискреційне — у AccessControlService.Discretionary.cs.
+/// дискреційне — у AccessControlService.Discretionary.cs, рольове — у AccessControlService.RoleBased.cs.
 /// </summary>
 public sealed partial class AccessControlService
 {
@@ -53,12 +55,14 @@ public sealed partial class AccessControlService
 
     private readonly IUserRepository _users;
     private readonly IResourceRepository _resources;
+    private readonly IRoleRepository _roles;   // [Лаб. №4] ролі та призначення ролей
 
     public AccessControlService(IUserRepository users, IResourceRepository resources,
-                                string dataDirectory, AccessAuditLog auditLog)
+                                IRoleRepository roles, string dataDirectory, AccessAuditLog auditLog)
     {
         _users = users;
         _resources = resources;
+        _roles = roles;
         DataDirectory = dataDirectory;
         AuditLog = auditLog;
     }
@@ -120,6 +124,24 @@ public sealed partial class AccessControlService
                         $"а вона належить до технології «{required.ToDisplayName()}».";
         AuditLog.Record(actorUserName, target, operation, false, reason, SourceUser);
         return OperationResult.Fail(reason);
+    }
+
+    /// <summary>
+    /// [Лаб. №3–4] Нормалізує обмеження за часом (для прав матриці доступу і часу дії ролей):
+    /// усі 7 днів = «щодня»; «щодня й без годин» = обмеження немає (null).
+    /// Повертає текст помилки або null, якщо обмеження коректне.
+    /// </summary>
+    private static string? NormalizeTime(ref TimeRestriction? time)
+    {
+        if (time is null)
+            return null;
+        if (time.Days.Distinct().Count() == 7)
+            time.Days.Clear();
+        if ((time.From is null) != (time.To is null))
+            return "Для обмеження за годинами потрібно вказати і початок, і кінець проміжку.";
+        if (!time.IsEffective)
+            time = null;
+        return null;
     }
 
     public IReadOnlyList<User> GetUsers() => _users.GetAll();
@@ -199,7 +221,7 @@ public sealed partial class AccessControlService
     /// <summary>
     /// Обсяг прав користувача на ресурс: «повний доступ», «лише читання» або «заборонено»
     /// (для матриці доступу і таблиці ресурсів; без запису в журнал).
-    /// [Лаб. №3] <paramref name="moment"/> — момент часу для дискреційної моделі
+    /// [Лаб. №3–4] <paramref name="moment"/> — момент часу для дискреційної та рольової моделей
     /// (null — зараз): дає змогу подивитися матрицю «на інший час».
     /// </summary>
     public RightsDecision CheckRights(string userName, string fileName, DateTime? moment = null)
@@ -216,19 +238,22 @@ public sealed partial class AccessControlService
         {
             AccessControlTechnology.Mandatory => MandatoryAccessPolicy.DecideRights(user, resource, AccessModel),
             AccessControlTechnology.Discretionary => DiscretionaryAccessPolicy.DecideRights(user, resource, moment ?? Clock()),
+            AccessControlTechnology.RoleBased => RoleBasedAccessPolicy.DecideRights(user, resource, GetUserRoles(user.UserName), FindRole, moment ?? Clock()),
             _ => new RightsDecision(AccessRights.None, kind, $"«{Technology.ToDisplayName()}» не реалізовано — доступ заборонено."),
         };
     }
 
     /// <summary>
-    /// [Лаб. №3] Рішення за ВИБРАНОЮ технологією: мандатні правила (Лаб. №2)
-    /// діють лише при мандатній технології, дискреційні — лише при дискреційній.
+    /// [Лаб. №3–4] Рішення за ВИБРАНОЮ технологією: мандатні правила (Лаб. №2)
+    /// діють лише при мандатній технології, дискреційні — лише при дискреційній,
+    /// рольові (Лаб. №4) — лише при рольовій.
     /// </summary>
     private AccessDecision DecideByTechnology(User user, Resource resource, AccessOperation operation, DateTime moment) =>
         Technology switch
         {
             AccessControlTechnology.Mandatory => MandatoryAccessPolicy.Decide(user, resource, operation, AccessModel),
             AccessControlTechnology.Discretionary => DiscretionaryAccessPolicy.Decide(user, resource, operation, moment),
+            AccessControlTechnology.RoleBased => RoleBasedAccessPolicy.Decide(user, resource, operation, GetUserRoles(user.UserName), FindRole, moment),
             _ => AccessDecision.Deny($"«{Technology.ToDisplayName()}» не реалізовано — доступ заборонено."),
         };
 

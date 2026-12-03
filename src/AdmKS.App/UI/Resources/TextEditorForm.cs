@@ -56,7 +56,7 @@ public sealed class TextEditorForm : Form
         _textBox.ReadOnly = ReadOnlyMode;
         _textBox.BackColor = SystemColors.Window;
 
-        Text = $"{resource.FileName} [{resource.Label.ToDisplayName()}] — " +
+        Text = $"{resource.FileName}{Dialogs.TitleTag(access, resource)} — " +
                (ReadOnlyMode ? "Перегляд (лише читання)" : "Текстовий редактор");
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;

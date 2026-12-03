@@ -5,6 +5,8 @@
 //   • <папка з exe>\Database\users.json      — база користувачів (Лаб. №1);
 //   • <папка з exe>\Database\resources.json  — мітки ресурсів (Лаб. №2);
 //   • <папка з exe>\Database\access_log.txt  — журнал звернень (Лаб. №2);
+//   • <папка з exe>\Database\roles.json      — ролі, їхні привілеї та призначення
+//                                              ролей користувачам (Лаб. №4);
 //   • каталог Data — ресурси, доступ до яких розмежовується (Лаб. №2).
 //     Шукається поруч із програмою або в батьківських каталогах
 //     (AdmKS_matkovskyi\App\…exe → AdmKS_matkovskyi\Data).
@@ -30,6 +32,9 @@ public static class AppPaths
 
     /// <summary>[Лаб. №2] Журнал усіх звернень користувачів до ресурсів.</summary>
     public static string AccessLogFile { get; } = Path.Combine(DatabaseDirectory, "access_log.txt");
+
+    /// <summary>[Лаб. №4] База ролей: ролі, привілеї ролей, призначення ролей користувачам.</summary>
+    public static string RoleDatabaseFile { get; } = Path.Combine(DatabaseDirectory, "roles.json");
 
     /// <summary>[Лаб. №2] Каталог Data з ресурсами (3 текстові документи, .exe, зображення).</summary>
     public static string DataDirectory { get; } = FindDataDirectory();

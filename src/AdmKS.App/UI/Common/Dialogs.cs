@@ -201,16 +201,14 @@ internal static class Dialogs
     public static Color UnlabeledRowColor => Color.FromArgb(255, 248, 225);
 
     /// <summary>
-    /// [Лаб. №2] Кольорова смуга-заголовок з міткою конфіденційності для вікон перегляду
-    /// документів (як «гриф» на друкованому документі).
-    /// </summary>
-    /// <summary>
-    /// [Лаб. №3] Смуга-заголовок для вікон перегляду за вибраною технологією:
+    /// [Лаб. №3–4] Смуга-заголовок для вікон перегляду за вибраною технологією:
     /// мандатна — гриф (мітка ресурсу); дискреційна — права користувача з матриці
-    /// доступу та обмеження за часом.
+    /// доступу та обмеження за часом; рольова — активні ролі користувача та їхні права.
     /// </summary>
     public static Label CreateAccessBanner(AdmKS.Services.AccessControlService access, Resource resource, string userName, bool readOnly)
     {
+        if (access.Technology == AccessControlTechnology.RoleBased)
+            return CreateRoleBanner(access, resource, userName, readOnly);
         if (access.Technology != AccessControlTechnology.Discretionary)
             return CreateLabelBanner(resource.FileName, resource.Label, userName, readOnly);
 
@@ -231,6 +229,42 @@ internal static class Dialogs
         };
     }
 
+    /// <summary>
+    /// Позначка в заголовку вікна перегляду: мітка «[Таємно]» — лише в мандатній моделі
+    /// (в інших технологіях мітки не діють).
+    /// </summary>
+    public static string TitleTag(AdmKS.Services.AccessControlService access, Resource resource) =>
+        access.Technology == AccessControlTechnology.Mandatory ? $" [{resource.Label.ToDisplayName()}]" : "";
+
+    /// <summary>[Лаб. №4] Смуга рольового доступу: активні ролі користувача, що дають права на ресурс.</summary>
+    private static Label CreateRoleBanner(AdmKS.Services.AccessControlService access, Resource resource, string userName, bool readOnly)
+    {
+        var parts = access.GetActiveRoles(userName)
+            .Select(role => (role, Rights: access.GetEffectivePermissions(role.Name)
+                .Where(p => string.Equals(p.FileName, resource.FileName, StringComparison.OrdinalIgnoreCase))
+                .Aggregate(DiscretionaryRight.None, (acc, p) => acc | p.Rights)))
+            .Where(x => x.Rights != DiscretionaryRight.None)
+            .Select(x => $"{x.role.Name} ({x.Rights.ToShortCode()})")
+            .ToList();
+        return new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 34,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Padding = new Padding(10, 0, 10, 0),
+            BackColor = Color.FromArgb(94, 53, 177),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = $"РОЛЬОВИЙ ДОСТУП   |   {resource.FileName}   |   {userName}: " +
+                   (parts.Count == 0 ? "немає активних ролей" : string.Join(", ", parts)) +
+                   (readOnly ? "   |   ЛИШЕ ПЕРЕГЛЯД" : ""),
+        };
+    }
+
+    /// <summary>
+    /// [Лаб. №2] Кольорова смуга-заголовок з міткою конфіденційності для вікон перегляду
+    /// документів (як «гриф» на друкованому документі).
+    /// </summary>
     public static Label CreateLabelBanner(string fileName, SecurityLevel? label, string userName, bool readOnly = false)
     {
         string mode = readOnly ? "   |   ЛИШЕ ЧИТАННЯ" : "";

@@ -100,18 +100,27 @@ public sealed class UsersForm : Form
         _grid.CurrentRow?.Cells[0].Value is string name ? _userService.FindUser(name) : null;
 
     /// <summary>
-    /// [Лаб. №3] Стовпець доступу залежить від технології: мандатна — рівень доступу,
-    /// дискреційна — на скільки ресурсів користувач має права в матриці доступу.
+    /// [Лаб. №3–4] Стовпець доступу залежить від технології: мандатна — рівень доступу,
+    /// дискреційна — на скільки ресурсів користувач має права в матриці доступу,
+    /// рольова — призначені ролі доступу.
     /// </summary>
-    private string AccessColumnValue(User user) =>
-        _accessService.Technology == AccessControlTechnology.Discretionary
-            ? $"ресурсів: {_accessService.GetCapabilities(user.UserName).Count}"
-            : user.Clearance.ToDisplayName();
+    private string AccessColumnValue(User user) => _accessService.Technology switch
+    {
+        AccessControlTechnology.Discretionary => $"ресурсів: {_accessService.GetCapabilities(user.UserName).Count}",
+        AccessControlTechnology.RoleBased => _accessService.GetUserRoles(user.UserName) is { Count: > 0 } roles
+            ? string.Join(", ", roles.Select(r => r.Name))
+            : "— не призначено —",
+        _ => user.Clearance.ToDisplayName(),
+    };
 
     private void RefreshGrid(string? selectUserName = null)
     {
-        _grid.Columns["Clearance"]!.HeaderText = _accessService.Technology == AccessControlTechnology.Discretionary
-            ? "Права в матриці доступу" : "Рівень доступу";
+        _grid.Columns["Clearance"]!.HeaderText = _accessService.Technology switch
+        {
+            AccessControlTechnology.Discretionary => "Права в матриці доступу",
+            AccessControlTechnology.RoleBased => "Ролі доступу",
+            _ => "Рівень доступу",
+        };
         _grid.Rows.Clear();
         foreach (var user in _userService.GetUsers())
         {
@@ -171,6 +180,12 @@ public sealed class UsersForm : Form
             AssignRightsToNewUser(userName);
             return;
         }
+        // [Лаб. №4] При рольовій технології новому користувачу призначаються ролі.
+        if (_accessService.Technology == AccessControlTechnology.RoleBased)
+        {
+            AssignRolesToNewUser(userName);
+            return;
+        }
         if (_accessService.Technology != AccessControlTechnology.Mandatory)
             return;
 
@@ -217,6 +232,26 @@ public sealed class UsersForm : Form
             form.EditRights(userName, null);
         };
         form.ShowDialog(this);
+    }
+
+    /// <summary>
+    /// [Лаб. №4] Новий користувач у рольовій моделі не має жодної ролі, а отже й доступу.
+    /// Адміністратору одразу пропонується призначити йому ролі.
+    /// </summary>
+    private void AssignRolesToNewUser(string userName)
+    {
+        if (!_userService.IsAdmin(_actor.UserName))
+        {
+            Dialogs.Info(this, $"Користувачу «{userName}» ще не призначено жодної ролі: до ресурсів каталогу Data " +
+                               "він не матиме доступу, доки роль не призначить адміністратор.");
+            return;
+        }
+
+        if (!Dialogs.Confirm(this, $"Новому користувачу «{userName}» ще не призначено жодної ролі.\nПризначити ролі зараз?"))
+            return;
+
+        RoleBasedAdminForm.ShowUserRolesDialog(this, _accessService, _actor.UserName, userName);
+        RefreshGrid(userName);
     }
 
     private void EditPassword(PasswordFormMode mode)

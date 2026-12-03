@@ -1,13 +1,40 @@
-# АКС_Матковський — Лабораторні роботи №1–3
+# АКС_Матковський — Лабораторні роботи №1–4
 
-Віконна програма для Windows з парольним захистом (Лаб. №1), **мандатним** (Лаб. №2) і **дискреційним** (Лаб. №3)
-розмежуванням доступу до ресурсів каталогу `Data`. Мова C#, платформа .NET 8, вікна Windows Forms.
-Автор: Матковський Станіслав, група КСм-11.
+Віконна програма для Windows з парольним захистом (Лаб. №1), **мандатним** (Лаб. №2), **дискреційним** (Лаб. №3)
+і **рольовим** (Лаб. №4) розмежуванням доступу до ресурсів каталогу `Data`. Мова C#, платформа .NET 8,
+вікна Windows Forms. Автор: Матковський Станіслав, група КСм-11.
+
+## Що додано в лабораторній роботі №4
+
+* **Рольова технологія** (RBAC) у «Адміністрування → Технологія розмежування доступу…». Монітор звернень при ній
+  вирішує за ролями користувача; функції мандатної та дискреційної технологій вимикаються.
+* **Ролі** (`Role`): назва, опис, **привілеї** на ресурси (`r`, `w`, `e`), **ієрархія** (роль успадковує привілеї
+  інших ролей; цикли заборонені) і **обмеження доступу за часом** — коли роль активна (дні тижня + необов'язкові години).
+* **Призначення ролей користувачам** (UA): у користувача може бути кілька ролей; він отримує об'єднання привілеїв
+  ролей, **активних зараз** (сеанс). Поза часом дії роль і всі її привілеї (у т. ч. успадковані) не діють.
+* Керує ролями лише адміністратор: створити / змінити / видалити роль, надати / відкликати привілей, призначити /
+  зняти роль. Новий користувач без ролі й новий ресурс без привілеїв ролей недоступні; після додавання користувача
+  програма одразу пропонує призначити йому ролі.
+* Окрема база `Database\roles.json` (ролі + призначення).
+* **Перевірка правил**: цілісність ролей, реальні спроби доступу, спроби в різні моменти часу для кожної ролі з
+  обмеженням, захист ролей (не адміністратор, цикл в ієрархії, функції інших технологій).
+
+### Спроєктовані ролі (файл `Schemes/RoleBasedScheme.cs`)
+
+| Роль | Час дії | Document_1 | Document_2 | Sample_Program | Image.png | Document_3 |
+|---|---|---|---|---|---|---|
+| Оператор | Пн–Пт 08:00–18:00 | r, w | r | e | – | – |
+| Дизайнер | Пн–Сб 09:00–20:00 | r | r, w | – | r, w | – |
+| Керівник (успадковує Оператор і Дизайнер) | щодня 07:00–22:00 | + r, w | + r, w | + e | + r, w | r, w |
+
+Ролі користувачів: Matkovskyi_1 — Керівник; Matkovskyi_2 — Оператор + Дизайнер; Matkovskyi_3 і Matkovskyi_5 — Оператор;
+Matkovskyi_4 — Дизайнер. Застосувати: «Технологія розмежування доступу…» → «Рольове» →
+«Адміністрування → Рольове розмежування доступу…» → «Застосувати спроєктовану схему ролей».
 
 ## Що додано в лабораторній роботі №3
 
 * **Вибір технології розмежування доступу** — «Адміністрування → Технологія розмежування доступу…»: мандатне /
-  дискреційне / рольове (рольове — у наступній роботі). Монітор звернень приймає рішення лише за правилами
+  дискреційне / рольове (рольове — Лаб. №4). Монітор звернень приймає рішення лише за правилами
   вибраної технології; функції мандатного розмежування (мітки, рівні) працюють лише при мандатній технології,
   функції дискреційного — лише при дискреційній (інакше — відмова із записом у журнал).
 * **Матриця доступу**: рядки — користувачі (суб'єкти), стовпці — ресурси (об'єкти), у комірці — права
@@ -75,35 +102,43 @@ AdmKS_matkovskyi/
 │   └── Database/
 │       ├── users.json             користувачі (+ рівень доступу)
 │       ├── resources.json         мітки, модель, технологія, матриця доступу [Лаб. №2–3]
+│       ├── roles.json             ролі, привілеї ролей, призначення ролей     [Лаб. №4]
 │       └── access_log.txt         журнал звернень               [Лаб. №2]
 ├── src/AdmKS.App/                 ВИХІДНИЙ КОД
 │   ├── Program.cs                 точка входу
 │   ├── AppInfo.cs                 дані про програму й автора
 │   ├── AppPaths.cs                шляхи до баз, журналу, каталогу Data
 │   ├── Models/                    опис даних: User, PasswordPolicy, SecurityLevel, Resource,
-│   │                              AccessModelKind [Л2], AccessControlTechnology, DiscretionaryAccess [Л3]
-│   ├── Schemes/                   спроєктовані схеми: MandatoryScheme [Л2], DiscretionaryScheme [Л3]
+│   │                              AccessModelKind [Л2], AccessControlTechnology, DiscretionaryAccess [Л3],
+│   │                              RoleBasedAccess [Л4]
+│   ├── Schemes/                   спроєктовані схеми: MandatoryScheme [Л2], DiscretionaryScheme [Л3],
+│   │                              RoleBasedScheme [Л4]; SchemeResources — 5 ресурсів і їхній порядок
 │   ├── Security/
 │   │   ├── Passwords/             хешування, перевірка складності, комбінації паролів [Л1]
 │   │   └── Access/                AccessDecision (спільні результати рішень),
-│   │                              MandatoryAccessPolicy [Л2], DiscretionaryAccessPolicy [Л3]
-│   ├── Storage/                   users.json + resources.json (репозиторії)
+│   │                              MandatoryAccessPolicy [Л2], DiscretionaryAccessPolicy [Л3],
+│   │                              RoleBasedAccessPolicy [Л4]
+│   ├── Storage/                   users.json, resources.json, roles.json [Л4] (репозиторії)
 │   ├── Services/
 │   │   ├── OperationResult.cs     результат операції «вдалося / ні + текст»
 │   │   ├── Users/                 UserService — вхід, паролі, користувачі [Л1]
 │   │   ├── AccessControl/         монітор звернень: AccessControlService (ядро)
-│   │   │                          + .Mandatory [Л2] + .Discretionary [Л3]; AccessAuditLog (журнал)
+│   │   │                          + .Mandatory [Л2] + .Discretionary [Л3] + .RoleBased [Л4];
+│   │   │                          AccessAuditLog (журнал)
 │   │   └── Verification/          AccessVerifier (матриця, перевірка; ядро)
-│   │                              + .Mandatory [Л2] + .Discretionary [Л3]
+│   │                              + .Mandatory [Л2] + .Discretionary [Л3] + .RoleBased [Л4]
 │   └── UI/                        вікна
 │       ├── MainForm.cs            головне вікно й меню
-│       ├── Common/                Dialogs — спільні діалоги, кольори, смуга-«гриф»
+│       ├── Common/                Dialogs — спільні діалоги, кольори, смуга-«гриф»;
+│       │                          TimeRestrictionEditor — дні тижня + години [Л3–Л4]
 │       ├── Auth/                  LoginForm, PasswordForm, CombinationsForm [Л1]
 │       ├── Users/                 AdminForm, UsersForm [Л1]
-│       ├── Resources/             ResourcesForm, TextEditorForm, ImageEditorForm [Л2–Л3]
-│       ├── AccessControl/         AccessTechnologyForm [Л3], AccessMatrixForm [Л2–Л3]
+│       ├── Resources/             ResourcesForm, TextEditorForm, ImageEditorForm [Л2–Л4]
+│       ├── AccessControl/         AccessTechnologyForm [Л3], AccessMatrixForm [Л2–Л4]
 │       ├── Mandatory/             MandatoryAdminForm [Л2]
-│       └── Discretionary/         DiscretionaryAdminForm, AclEntryDialog [Л3]
+│       ├── Discretionary/         DiscretionaryAdminForm, AclEntryDialog [Л3]
+│       └── RoleBased/             RoleBasedAdminForm, RoleEditDialog, RolePermissionDialog,
+│                                  UserRolesDialog [Л4]
 ├── AdmKS_matkovskyi.sln
 └── README.md
 ```
@@ -168,6 +203,29 @@ UI (вікна) ──► AccessControlService (монітор звернень)
 спільні результати рішень (`AccessDecision`, `AccessRights`, `RightsDecision`) винесено в `Security/Access/AccessDecision.cs`;
 мандатні частини монітора і перевірки — в `AccessControlService.Mandatory.cs` і `AccessVerifier.Mandatory.cs`.
 Простори імен (namespaces) не змінювались.
+
+## Нові файли (Лаб. №4)
+
+| Файл | За що відповідає |
+|---|---|
+| `Models/RoleBasedAccess.cs` | Роль (`Role`), привілей ролі (`RolePermission`), призначення ролі (`RoleAssignment`). |
+| `Schemes/RoleBasedScheme.cs` | Спроєктовані ролі, їхні привілеї, час дії, ієрархія і призначення користувачам. |
+| `Schemes/SchemeResources.cs` | П'ять ресурсів спроєктованих схем і порядок їх показу в таблицях. |
+| `Security/Access/RoleBasedAccessPolicy.cs` | Рішення за ролями: успадкування привілеїв, час дії ролі, об'єднання активних ролей. |
+| `Storage/IRoleRepository.cs`, `Storage/JsonRoleRepository.cs` | Збереження ролей і призначень у `roles.json`. |
+| `Services/AccessControl/AccessControlService.RoleBased.cs` | Створення / зміна / видалення ролей, привілеї ролей, призначення ролей, нові ресурси, схема. |
+| `Services/Verification/AccessVerifier.RoleBased.cs` | Перевірки рольової моделі (цілісність, час дії ролей, захист ролей). |
+| `UI/RoleBased/RoleBasedAdminForm.cs` | Ролі та їхні привілеї, матриця «ролі × ресурси», матриця «користувачі × ролі». |
+| `UI/RoleBased/RoleEditDialog.cs` | Діалог ролі: назва, опис, успадковані ролі, час дії. |
+| `UI/RoleBased/RolePermissionDialog.cs` | Діалог привілею ролі на ресурс (r / w / e). |
+| `UI/RoleBased/UserRolesDialog.cs` | Діалог ролей користувача. |
+| `UI/Common/TimeRestrictionEditor.cs` | Спільний елемент «обмеження за часом» (діалог прав Лаб. №3 і діалог ролі). |
+
+Змінені файли: `AccessControlTechnology.cs` (рольова технологія реалізована), `AccessControlService.cs` (база ролей,
+рішення за ролями), `AccessVerifier.cs` (групи перевірок рольової моделі), `AppPaths.cs` / `Program.cs` (`roles.json`),
+`MainForm.cs` (пункт «Рольове розмежування доступу», ролі в рядку стану), `UsersForm.cs` (стовпець «Ролі доступу»,
+ролі для нового користувача), `ResourcesForm.cs`, `AccessMatrixForm.cs`, `Dialogs.cs` (смуга рольового доступу),
+`AclEntryDialog.cs` (спільний елемент часу), `DiscretionaryAccess.cs` (запис днів проміжками: «Пн–Сб»).
 
 ## Збірка та запуск
 

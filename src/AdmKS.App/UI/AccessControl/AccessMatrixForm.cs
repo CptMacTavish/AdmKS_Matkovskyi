@@ -15,6 +15,8 @@
 // [Лаб. №3] При дискреційній технології матриця показує права r / w / e з
 // обмеженнями за часом і їхню дію «зараз»; поле «Стан на момент» дозволяє
 // подивитися, які права діятимуть в інший день і час (без доступу до файлів).
+// [Лаб. №4] При рольовій технології рядок матриці містить ролі користувача,
+// клітинка — об'єднання привілеїв ролей, активних у вибраний момент.
 // ============================================================================
 
 using AdmKS.Models;
@@ -69,7 +71,8 @@ public sealed class AccessMatrixForm : Form
         _momentPanel.Controls.Add(new Label { Text = "Стан на момент:", AutoSize = true, Margin = new Padding(3, 7, 3, 3) });
         _momentPanel.Controls.Add(_momentPicker);
         _momentPanel.Controls.Add(nowButton);
-        _momentPanel.Visible = access.Technology == AccessControlTechnology.Discretionary;
+        // Стан «на момент часу» має сенс там, де є обмеження за часом (Лаб. №3–4).
+        _momentPanel.Visible = access.Technology != AccessControlTechnology.Mandatory;
 
         var matrixPage = new TabPage("Матриця доступу");
         matrixPage.Controls.Add(_matrixGrid);
@@ -182,21 +185,32 @@ public sealed class AccessMatrixForm : Form
     {
         var matrix = _verifier.BuildMatrix(moment);
         bool discretionary = matrix.Technology == AccessControlTechnology.Discretionary;
-        _matrixInfo.Text = discretionary
-            ? $"Дискреційна модель, стан на {TimeRestriction.MomentText(matrix.Moment)}.   ✔ — права діють,  " +
-              "◐ — лише перегляд,  ⏱ — права є, але зараз поза дозволеним часом,  ✖ — прав немає. Причина — у підказці."
-            : $"Модель: {matrix.Model.ToDisplayName()}.   ✔ — повний доступ (читання та редагування; .exe: виконання),  " +
-              "◐ — лише читання (рівень на один нижчий за мітку),  ✖ — заборонено. Причина — у підказці клітинки.";
+        bool roleBased = matrix.Technology == AccessControlTechnology.RoleBased;
+        _matrixInfo.Text = matrix.Technology switch
+        {
+            AccessControlTechnology.Discretionary =>
+                $"Дискреційна модель, стан на {TimeRestriction.MomentText(matrix.Moment)}.   ✔ — права діють,  " +
+                "◐ — лише перегляд,  ⏱ — права є, але зараз поза дозволеним часом,  ✖ — прав немає. Причина — у підказці.",
+            AccessControlTechnology.RoleBased =>
+                $"Рольова модель, стан на {TimeRestriction.MomentText(matrix.Moment)}.   ✔ — привілеї активних ролей,  " +
+                "◐ — лише перегляд,  ⏱ — привілеї є, але роль зараз неактивна,  ✖ — жодна роль не дає прав. Причина — у підказці.",
+            _ =>
+                $"Модель: {matrix.Model.ToDisplayName()}.   ✔ — повний доступ (читання та редагування; .exe: виконання),  " +
+                "◐ — лише читання (рівень на один нижчий за мітку),  ✖ — заборонено. Причина — у підказці клітинки.",
+        };
 
         _matrixGrid.Rows.Clear();
         _matrixGrid.Columns.Clear();
-        _matrixGrid.Columns.Add("User", discretionary ? "Суб'єкт \\ об'єкт" : "Користувач (рівень доступу)");
-        _matrixGrid.Columns[0].FillWeight = discretionary ? 120 : 200;
+        _matrixGrid.Columns.Add("User", discretionary ? "Суб'єкт \\ об'єкт" : roleBased ? "Користувач (ролі)" : "Користувач (рівень доступу)");
+        _matrixGrid.Columns[0].FillWeight = discretionary ? 120 : roleBased ? 150 : 200;
         foreach (var resource in matrix.Resources)
         {
-            int c = _matrixGrid.Columns.Add(resource.FileName, discretionary
-                ? $"{resource.FileName}\nвласник: {resource.Owner ?? "—"}"
-                : $"{resource.FileName}\n[{resource.Label.ToDisplayName()}]");
+            int c = _matrixGrid.Columns.Add(resource.FileName, matrix.Technology switch
+            {
+                AccessControlTechnology.Discretionary => $"{resource.FileName}\nвласник: {resource.Owner ?? "—"}",
+                AccessControlTechnology.RoleBased => $"{resource.FileName}\n{resource.Kind.ToDisplayName().ToLowerInvariant()}",
+                _ => $"{resource.FileName}\n[{resource.Label.ToDisplayName()}]",
+            });
             _matrixGrid.Columns[c].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
             _matrixGrid.Columns[c].HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
         }
@@ -208,8 +222,10 @@ public sealed class AccessMatrixForm : Form
             var user = matrix.Users[u];
             int rowIndex = _matrixGrid.Rows.Add();
             var row = _matrixGrid.Rows[rowIndex];
-            row.Cells[0].Value = discretionary ? user.UserName : $"{user.UserName} [{user.Clearance.ToDisplayName()}]";
-            row.Cells[0].Style.ForeColor = discretionary ? SystemColors.ControlText : Dialogs.LevelColor(user.Clearance);
+            row.Cells[0].Value = discretionary ? user.UserName
+                : roleBased ? $"{user.UserName}\n[{RolesText(user.UserName)}]"
+                : $"{user.UserName} [{user.Clearance.ToDisplayName()}]";
+            row.Cells[0].Style.ForeColor = discretionary || roleBased ? SystemColors.ControlText : Dialogs.LevelColor(user.Clearance);
             row.Cells[0].Style.Font = new Font(_matrixGrid.Font, FontStyle.Bold);
 
             for (int r = 0; r < matrix.Resources.Count; r++)
@@ -225,6 +241,10 @@ public sealed class AccessMatrixForm : Form
         }
         _matrixGrid.ClearSelection();
     }
+
+    /// <summary>[Лаб. №4] Ролі користувача для рядка матриці.</summary>
+    private string RolesText(string userName) =>
+        _access.GetUserRoles(userName) is { Count: > 0 } roles ? string.Join(", ", roles.Select(r => r.Name)) : "без ролі";
 
     /// <summary>Запускає автоматичну перевірку правил і показує результат.</summary>
     public void RunVerification()
@@ -255,10 +275,13 @@ public sealed class AccessMatrixForm : Form
             (_report.Success ? "ПРАВИЛА КОРЕКТНІ ТА ДІЄВІ" : "ВИЯВЛЕНО ПОРУШЕННЯ ПРАВИЛ");
         _summaryLabel.ForeColor = _report.Success ? Color.FromArgb(27, 94, 32) : Color.FromArgb(183, 28, 28);
 
-        // [Лаб. №3] Заголовки стовпців залежать від технології.
-        bool discretionary = _access.Technology == AccessControlTechnology.Discretionary;
-        _checksGrid.Columns["Subject"]!.HeaderText = discretionary ? "Суб'єкт" : "Суб'єкт (рівень)";
-        _checksGrid.Columns["Object"]!.HeaderText = discretionary ? "Об'єкт (права в матриці)" : "Об'єкт (мітка)";
+        // [Лаб. №3–4] Заголовки стовпців залежать від технології.
+        (_checksGrid.Columns["Subject"]!.HeaderText, _checksGrid.Columns["Object"]!.HeaderText) = _access.Technology switch
+        {
+            AccessControlTechnology.Discretionary => ("Суб'єкт", "Об'єкт (права в матриці)"),
+            AccessControlTechnology.RoleBased => ("Суб'єкт / роль (ролі)", "Об'єкт (привілеї ролей)"),
+            _ => ("Суб'єкт (рівень)", "Об'єкт (мітка)"),
+        };
 
         _checksGrid.Rows.Clear();
         foreach (var check in _report.Checks)

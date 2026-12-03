@@ -49,7 +49,7 @@ public sealed class ImageEditorForm : Form
         if (ReadOnlyMode)
             _picture.Cursor = Cursors.Default;
 
-        Text = $"{resource.FileName} [{resource.Label.ToDisplayName()}] — " +
+        Text = $"{resource.FileName}{Dialogs.TitleTag(access, resource)} — " +
                (ReadOnlyMode ? "Перегляд (лише читання)" : "Графічний редактор");
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
